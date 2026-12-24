@@ -254,10 +254,13 @@ jobs:
           KEEP: ${{ inputs.keep_releases }}
         run: |
           $repo = "${{ github.repository }}"
+          # 刚建好的 Release 在 gh release list 里 createdAt 可能还是空值（GitHub 最终一致性），
+          # 按时间排序会被当成最旧而误删，所以显式排除本次发布的 tag。
+          $current = "light-${{ steps.src.outputs.short }}"
           $tags = @(gh release list --repo $repo --limit 50 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[] | .tagName' |
-                    Where-Object { $_ -like 'light-*' })
-          Write-Host "现有 light 发布（$repo）：$($tags -join ', ')"
-          $drop = @($tags | Select-Object -Skip ([int]$env:KEEP))
+                    Where-Object { $_ -like 'light-*' -and $_ -ne $current })
+          Write-Host "现有 light 发布（$repo）：$($tags -join ', ')（本次 $current 已排除，总保留 $env:KEEP 份）"
+          $drop = @($tags | Select-Object -Skip ([Math]::Max(0, [int]$env:KEEP - 1)))
           foreach ($t in $drop) {
             Write-Host "删除旧发布 $t"
             gh release delete $t --repo $repo --yes --cleanup-tag
